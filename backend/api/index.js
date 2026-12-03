@@ -40,25 +40,51 @@ const demoListings = [
   { id: 8, name: 'Tegalboto Paviliun', area: 'Jl. Sumatra Gg. Langgar', distance: 390, price: 1150000, type: 'Campur', is_pro: false, available_rooms: 2, facilities: ['WiFi Kencang', 'KM Dalam', 'AC', 'Parkir Motor'], image_url: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=80', whatsapp_contact: '6281234567808', description: 'Kamar tipe paviliun dengan teras pribadi untuk mahasiswa tingkat akhir.', views_count: 164, wa_clicks_count: 11, reviews: [] }
 ];
 
-// Middleware Opsional untuk Verifikasi JWT User dari Frontend
+// Verify the bearer token and load the authoritative role from profiles.
 async function verifyAuth(req, res, next) {
   if (!supabase) {
-    req.user = null;
-    return next();
+    return res.status(503).json({
+      success: false,
+      error: 'Supabase belum dikonfigurasi untuk autentikasi.'
+    });
   }
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    req.user = null;
-    return next();
+    return res.status(401).json({ success: false, error: 'Autentikasi diperlukan.' });
   }
   const token = authHeader.split(' ')[1];
-  const { data: { user }, error } = await supabase.auth.getUser(token);
-  if (!error && user) {
+  try {
+    const { data: { user }, error } = await supabase.auth.getUser(token);
+    if (error || !user) {
+      return res.status(401).json({ success: false, error: 'Sesi tidak valid atau telah kedaluwarsa.' });
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('id, full_name, role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (profileError) throw profileError;
+    if (!profile) {
+      return res.status(403).json({ success: false, error: 'Profil akun tidak ditemukan.' });
+    }
+
     req.user = user;
-  } else {
-    req.user = null;
+    req.profile = profile;
+    next();
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
-  next();
+}
+
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.profile || !roles.includes(req.profile.role)) {
+      return res.status(403).json({ success: false, error: 'Akses ditolak untuk peran akun ini.' });
+    }
+    next();
+  };
 }
 
 // ============================================================================
@@ -66,6 +92,10 @@ async function verifyAuth(req, res, next) {
 // ============================================================================
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'KostBantu API v1', timestamp: new Date().toISOString() });
+});
+
+app.get('/api/auth/me', requireDatabase, verifyAuth, (req, res) => {
+  res.json({ success: true, profile: req.profile });
 });
 
 // ============================================================================
@@ -166,7 +196,7 @@ app.get('/api/kosts', async (req, res) => {
 // ============================================================================
 // 3. POST /api/kosts — Tambah Listing Kost Baru (Mitra Pro)
 // ============================================================================
-app.post('/api/kosts', requireDatabase, verifyAuth, async (req, res) => {
+app.post('/api/kosts', requireDatabase, verifyAuth, requireRole('pemilik_usaha'), async (req, res) => {
   try {
     const { name, area, distance, price, type, is_pro, available_rooms, facilities, image_url, whatsapp_contact, description } = req.body;
 
@@ -175,7 +205,7 @@ app.post('/api/kosts', requireDatabase, verifyAuth, async (req, res) => {
     }
 
     const newListing = {
-      owner_id: req.user ? req.user.id : null,
+      owner_id: req.user.id,
       name,
       area,
       distance: Number(distance),
@@ -214,7 +244,7 @@ app.post('/api/kosts', requireDatabase, verifyAuth, async (req, res) => {
 // ============================================================================
 // 4. POST /api/kosts/:id/reviews — Publikasikan Ulasan Penghuni
 // ============================================================================
-app.post('/api/kosts/:id/reviews', requireDatabase, verifyAuth, async (req, res) => {
+app.post('/api/kosts/:id/reviews', requireDatabase, verifyAuth, requireRole('pengguna'), async (req, res) => {
   try {
     const kostId = Number(req.params.id);
     const { author_name, rating, comment } = req.body;
@@ -227,7 +257,7 @@ app.post('/api/kosts/:id/reviews', requireDatabase, verifyAuth, async (req, res)
       .from('kost_reviews')
       .insert([{
         kost_id: kostId,
-        user_id: req.user ? req.user.id : null,
+        user_id: req.user.id,
         author_name,
         rating: Number(rating),
         comment
@@ -245,7 +275,7 @@ app.post('/api/kosts/:id/reviews', requireDatabase, verifyAuth, async (req, res)
 // ============================================================================
 // 5. POST /api/bookings — Pengajuan Booking / Jadwal Survei Kamar
 // ============================================================================
-app.post('/api/bookings', requireDatabase, async (req, res) => {
+app.post('/api/bookings', requireDatabase, verifyAuth, requireRole('pengguna'), async (req, res) => {
   try {
     const { kost_id, tenant_name, tenant_whatsapp, duration_months, move_in_date } = req.body;
 
@@ -272,6 +302,7 @@ app.post('/api/bookings', requireDatabase, async (req, res) => {
       .from('bookings')
       .insert([{
         kost_id,
+        tenant_id: req.user.id,
         tenant_name,
         tenant_whatsapp,
         duration_months: months,
@@ -293,9 +324,27 @@ app.post('/api/bookings', requireDatabase, async (req, res) => {
 });
 
 // ============================================================================
+// GET /api/bookings/mine — Pengajuan milik pengguna yang sedang masuk
+// ============================================================================
+app.get('/api/bookings/mine', requireDatabase, verifyAuth, requireRole('pengguna'), async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('bookings')
+      .select('id, tenant_name, duration_months, total_price, move_in_date, status, created_at, kost:kost_listings(name)')
+      .eq('tenant_id', req.user.id)
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================================
 // 6. PATCH /api/bookings/:id/status — Konfirmasi / Tolak Booking oleh Mitra
 // ============================================================================
-app.patch('/api/bookings/:id/status', requireDatabase, async (req, res) => {
+app.patch('/api/bookings/:id/status', requireDatabase, verifyAuth, requireRole('pemilik_usaha', 'admin'), async (req, res) => {
   try {
     const { id } = req.params;
     const { status } = req.body;
@@ -304,14 +353,35 @@ app.patch('/api/bookings/:id/status', requireDatabase, async (req, res) => {
       return res.status(400).json({ success: false, error: 'Status tidak valid.' });
     }
 
+    const { data: existingBooking, error: lookupError } = await supabase
+      .from('bookings')
+      .select('id, kost_id, status, kost:kost_listings!inner(owner_id)')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (lookupError) throw lookupError;
+    if (!existingBooking) return res.status(404).json({ success: false, error: 'Booking tidak ditemukan.' });
+    if (req.profile.role === 'pemilik_usaha' && existingBooking.kost.owner_id !== req.user.id) {
+      return res.status(403).json({ success: false, error: 'Booking ini bukan milik listing Anda.' });
+    }
+    if (existingBooking.status !== 'pending') {
+      return res.status(409).json({ success: false, error: 'Booking ini sudah diproses.' });
+    }
+
     const { data: booking, error } = await supabase
       .from('bookings')
       .update({ status })
       .eq('id', id)
+      .eq('status', 'pending')
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (error.code === 'PGRST116') {
+        return res.status(409).json({ success: false, error: 'Booking ini sudah diproses.' });
+      }
+      throw error;
+    }
 
     // Jika dikonfirmasi, kurangi sisa kamar tersedia secara otomatis
     if (status === 'confirmed') {
@@ -361,31 +431,21 @@ app.post('/api/kosts/:id/track', requireDatabase, async (req, res) => {
 // ============================================================================
 // 8. GET /api/admin/dashboard — Ringkasan pengelolaan platform
 // ============================================================================
-app.get('/api/admin/dashboard', async (req, res) => {
-  if (!supabase) {
-    return res.json({
-      success: true,
-      demo: true,
-      users: 12,
-      owners: 4,
-      listings: demoListings.length,
-      admins: 1,
-      activity: [
-        { title: 'Listing aktif', detail: `${demoListings.length} kost tersedia di katalog demo.` },
-        { title: 'Status database', detail: 'Mode demo aktif karena Supabase belum dikonfigurasi.' },
-        { title: 'Pemilik usaha', detail: '4 akun pemilik usaha dapat mengelola listing.' },
-        { title: 'Pengguna', detail: 'Pengguna dapat mencari, memesan, dan memberi ulasan.' }
-      ]
-    });
-  }
-
+app.get('/api/admin/dashboard', requireDatabase, verifyAuth, requireRole('admin'), async (req, res) => {
   try {
-    const [{ count: userCount }, { count: ownerCount }, { count: listingCount }, { count: adminCount }] = await Promise.all([
+    const results = await Promise.all([
       supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'pengguna'),
       supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'pemilik_usaha'),
       supabase.from('kost_listings').select('*', { count: 'exact', head: true }),
       supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'admin')
     ]);
+    const queryError = results.find(result => result.error);
+    if (queryError) throw queryError.error;
+    const [userResult, ownerResult, listingResult, adminResult] = results;
+    const userCount = userResult.count;
+    const ownerCount = ownerResult.count;
+    const listingCount = listingResult.count;
+    const adminCount = adminResult.count;
 
     res.json({
       success: true,
@@ -406,42 +466,27 @@ app.get('/api/admin/dashboard', async (req, res) => {
 // ============================================================================
 // 9. GET /api/mitra/dashboard — Agregasi KPI, Daftar Booking & Grafik Mingguan
 // ============================================================================
-app.get('/api/mitra/dashboard', async (req, res) => {
+app.get('/api/mitra/dashboard', requireDatabase, verifyAuth, requireRole('pemilik_usaha'), async (req, res) => {
   try {
-    if (!supabase) {
-      const totalViews = demoListings.reduce((sum, k) => sum + k.views_count, 0);
-      const totalWaClicks = demoListings.reduce((sum, k) => sum + k.wa_clicks_count, 0);
-      return res.json({
-        success: true,
-        demo: true,
-        kpi: {
-          totalViews,
-          totalWaClicks,
-          ctr: totalViews ? `${((totalWaClicks / totalViews) * 100).toFixed(2)}%` : '0%',
-          activeListings: demoListings.length,
-          proListings: demoListings.filter(k => k.is_pro).length
-        },
-        bookings: [],
-        listings: demoListings
-      });
-    }
-
     const { data: kosts, error: kErr } = await supabase
       .from('kost_listings')
-      .select('id, name, views_count, wa_clicks_count, is_pro, available_rooms, price');
+      .select('id, name, area, views_count, wa_clicks_count, is_pro, available_rooms, price')
+      .eq('owner_id', req.user.id);
 
     if (kErr) throw kErr;
 
     const { data: bookings, error: bErr } = await supabase
       .from('bookings')
-      .select('*, kost:kost_listings(name)')
+      .select('*, kost:kost_listings!inner(name, owner_id)')
+      .eq('kost.owner_id', req.user.id)
       .order('created_at', { ascending: false })
       .limit(10);
 
     if (bErr) throw bErr;
 
-    const totalViews = kosts.reduce((sum, k) => sum + (k.views_count || 0), 0);
-    const totalWaClicks = kosts.reduce((sum, k) => sum + (k.wa_clicks_count || 0), 0);
+    const ownedKosts = kosts || [];
+    const totalViews = ownedKosts.reduce((sum, k) => sum + (k.views_count || 0), 0);
+    const totalWaClicks = ownedKosts.reduce((sum, k) => sum + (k.wa_clicks_count || 0), 0);
     const ctr = totalViews > 0 ? ((totalWaClicks / totalViews) * 100).toFixed(2) : '0.00';
 
     res.json({
@@ -450,11 +495,11 @@ app.get('/api/mitra/dashboard', async (req, res) => {
         totalViews,
         totalWaClicks,
         ctr: `${ctr}%`,
-        activeListings: kosts.length,
-        proListings: kosts.filter(k => k.is_pro).length
+        activeListings: ownedKosts.length,
+        proListings: ownedKosts.filter(k => k.is_pro).length
       },
       bookings,
-      listings: kosts
+      listings: ownedKosts
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

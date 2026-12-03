@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 -- Migrasi peran lama ke struktur tiga peran
 UPDATE public.profiles SET role = 'pengguna' WHERE role = 'student';
 UPDATE public.profiles SET role = 'pemilik_usaha' WHERE role = 'mitra';
+-- Revoke existing admin roles so they can be reassigned to trusted accounts only.
+UPDATE public.profiles SET role = 'pengguna' WHERE role = 'admin';
 ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_role_check;
 ALTER TABLE public.profiles
     ADD CONSTRAINT profiles_role_check
@@ -31,7 +33,10 @@ BEGIN
     VALUES (
         NEW.id,
         COALESCE(NEW.raw_user_meta_data->>'full_name', 'Pengguna KostBantu'),
-        COALESCE(NEW.raw_user_meta_data->>'role', 'pengguna'),
+        CASE
+            WHEN NEW.raw_user_meta_data->>'role' = 'pemilik_usaha' THEN 'pemilik_usaha'
+            ELSE 'pengguna'
+        END,
         COALESCE(NEW.raw_user_meta_data->>'whatsapp_number', '6281234567890')
     );
     RETURN NEW;
@@ -79,6 +84,7 @@ CREATE TABLE IF NOT EXISTS public.kost_reviews (
 CREATE TABLE IF NOT EXISTS public.bookings (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     kost_id BIGINT NOT NULL REFERENCES public.kost_listings(id) ON DELETE CASCADE,
+    tenant_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     tenant_name TEXT NOT NULL,
     tenant_whatsapp TEXT NOT NULL,
     duration_months INTEGER NOT NULL DEFAULT 1,
@@ -87,6 +93,9 @@ CREATE TABLE IF NOT EXISTS public.bookings (
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'rejected')),
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE public.bookings
+    ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 -- 5. TABEL ANALYTICS_EVENTS (Tracking Harian untuk Grafik Mitra Pro)
 CREATE TABLE IF NOT EXISTS public.analytics_events (
@@ -121,23 +130,114 @@ ALTER TABLE public.kost_reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.bookings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.analytics_events ENABLE ROW LEVEL SECURITY;
 
--- Profiles: Publik bisa melihat nama/role, pemilik bisa edit miliknya
+-- Profiles: Hanya data baca yang tersedia; perubahan peran dilakukan admin tepercaya.
+DROP POLICY IF EXISTS "Public profiles readable" ON public.profiles;
 CREATE POLICY "Public profiles readable" ON public.profiles FOR SELECT USING (true);
-CREATE POLICY "Users update own profile" ON public.profiles FOR UPDATE USING (auth.uid() = id);
+DROP POLICY IF EXISTS "Users update own profile" ON public.profiles;
 
 -- Kost Listings: Semua orang bisa membaca; Insert/Update lewat Backend Service Role atau Owner terautentikasi
+DROP POLICY IF EXISTS "Kost listings viewable by everyone" ON public.kost_listings;
 CREATE POLICY "Kost listings viewable by everyone" ON public.kost_listings FOR SELECT USING (true);
-CREATE POLICY "Authenticated users can insert kost" ON public.kost_listings FOR INSERT WITH CHECK (auth.role() = 'authenticated' OR auth.role() = 'service_role');
-CREATE POLICY "Owners can update own kost" ON public.kost_listings FOR UPDATE USING (auth.uid() = owner_id OR auth.role() = 'service_role');
+DROP POLICY IF EXISTS "Authenticated users can insert kost" ON public.kost_listings;
+DROP POLICY IF EXISTS "Owners can insert own kost" ON public.kost_listings;
+CREATE POLICY "Owners can insert own kost" ON public.kost_listings FOR INSERT
+    WITH CHECK (
+        owner_id = auth.uid()
+        AND EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'pemilik_usaha'
+        )
+    );
+DROP POLICY IF EXISTS "Owners can update own kost" ON public.kost_listings;
+CREATE POLICY "Owners can update own kost" ON public.kost_listings FOR UPDATE
+    USING (
+        auth.uid() = owner_id
+        AND EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'pemilik_usaha'
+        )
+    );
 
 -- Reviews: Semua bisa membaca & menulis ulasan
+DROP POLICY IF EXISTS "Reviews viewable by everyone" ON public.kost_reviews;
 CREATE POLICY "Reviews viewable by everyone" ON public.kost_reviews FOR SELECT USING (true);
-CREATE POLICY "Anyone can post review" ON public.kost_reviews FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Anyone can post review" ON public.kost_reviews;
+DROP POLICY IF EXISTS "Users can post reviews" ON public.kost_reviews;
+CREATE POLICY "Users can post reviews" ON public.kost_reviews FOR INSERT
+    WITH CHECK (
+        user_id = auth.uid()
+        AND EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'pengguna'
+        )
+    );
 
--- Bookings: Bisa dibuat publik, dibaca oleh pemilik kost / backend
-CREATE POLICY "Anyone can create booking" ON public.bookings FOR INSERT WITH CHECK (true);
-CREATE POLICY "Bookings readable by authenticated" ON public.bookings FOR SELECT USING (true);
-CREATE POLICY "Bookings updatable by authenticated" ON public.bookings FOR UPDATE USING (true);
+-- Bookings: Pengguna hanya dapat membuat/membaca miliknya; pemilik hanya dapat membaca dan memproses booking listing sendiri.
+DROP POLICY IF EXISTS "Anyone can create booking" ON public.bookings;
+DROP POLICY IF EXISTS "Bookings readable by authenticated" ON public.bookings;
+DROP POLICY IF EXISTS "Bookings updatable by authenticated" ON public.bookings;
+DROP POLICY IF EXISTS "Users can create own bookings" ON public.bookings;
+CREATE POLICY "Users can create own bookings" ON public.bookings FOR INSERT
+    WITH CHECK (
+        tenant_id = auth.uid()
+        AND EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'pengguna'
+        )
+    );
+DROP POLICY IF EXISTS "Participants can read bookings" ON public.bookings;
+CREATE POLICY "Participants can read bookings" ON public.bookings FOR SELECT
+    USING (
+        tenant_id = auth.uid()
+        OR EXISTS (
+            SELECT 1 FROM public.kost_listings
+            WHERE id = kost_id
+              AND owner_id = auth.uid()
+              AND EXISTS (
+                  SELECT 1 FROM public.profiles
+                  WHERE id = auth.uid() AND role = 'pemilik_usaha'
+              )
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'admin'
+        )
+    );
+DROP POLICY IF EXISTS "Owners can process own bookings" ON public.bookings;
+CREATE POLICY "Owners can process own bookings" ON public.bookings FOR UPDATE
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.kost_listings
+            WHERE id = kost_id
+              AND owner_id = auth.uid()
+              AND EXISTS (
+                  SELECT 1 FROM public.profiles
+                  WHERE id = auth.uid() AND role = 'pemilik_usaha'
+              )
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'admin'
+        )
+    )
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.kost_listings
+            WHERE id = kost_id
+              AND owner_id = auth.uid()
+              AND EXISTS (
+                  SELECT 1 FROM public.profiles
+                  WHERE id = auth.uid() AND role = 'pemilik_usaha'
+              )
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'admin'
+        )
+    );
+
+-- Promosikan admin secara manual setelah akun dibuat, melalui dashboard SQL Supabase:
+-- UPDATE public.profiles SET role = 'admin' WHERE id = '<AUTH_USER_UUID>';
 
 -- ============================================================================
 -- SEED DATA AWAL (8 HUNIAN KAMPUS + ULASAN)
