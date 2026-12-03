@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KostBantu. — Full-Stack Hunian Kampus Minimalis & Terpercaya</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Supabase JS Client untuk Autentikasi & Realtime -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        alabaster: '#F8F7F4',
+                        charcoal: '#141414',
+                        sage: {
+                            50: '#F2F6F4',
+                            100: '#E1ECE6',
+                            200: '#C3D9CD',
+                            600: '#2E5A44',
+                            700: '#234635',
+                            800: '#1B3629',
+                        },
+                        periwinkle: {
+                            50: '#F4F5FF',
+                            100: '#E5E7FF',
+                            600: '#4F46E5',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F8F7F4;
+            color: #141414;
+            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #F8F7F4; }
+        ::-webkit-scrollbar-thumb { background: #D4D4D8; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #A1A1AA; }
+        
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .pill-active {
+            background-color: #141414;
+            color: #FFFFFF;
+        }
+        
+        .chip-active {
+            background-color: #2E5A44;
+            color: #FFFFFF;
+            border-color: #2E5A44;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-sage-200 selection:text-charcoal">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- ===================================================================== -->
+    <!-- FLOATING MINIMAL GLASS NAVBAR                                         -->
+    <!-- ===================================================================== -->
+    <header class="sticky top-0 z-40 bg-alabaster/80 backdrop-blur-md border-b border-zinc-200/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3.5 sm:h-20 gap-3">
+                <!-- Brand Wordmark & API Status Badge -->
+                <div class="flex items-center justify-between">
+                    <a href="#" onclick="switchRole('pengguna'); return false;" class="flex items-center gap-2.5 group">
+                        <span class="font-display font-extrabold text-2xl tracking-tight text-charcoal">
+                            KostBantu<span class="text-sage-600">.</span>
+                        </span>
+                        <span id="api-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-medium text-amber-700">
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                            Connecting API...
+                        </span>
+                    </a>
+                </div>
+
+                <!-- Segmented Pill Tab Switcher + Auth -->
+                <div class="flex items-center gap-2.5 overflow-x-auto no-scrollbar">
+                    <nav class="flex items-center bg-white/90 p-1 rounded-full border border-zinc-200/90 shadow-2xs" aria-label="Navigasi Utama">
+                        <button id="tab-pengguna" onclick="switchRole('pengguna')" class="pill-active flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium transition-all duration-200 whitespace-nowrap">
+                            <i data-lucide="compass" class="w-3.5 h-3.5"></i>
+                            <span>Pengguna</span>
+                        </button>
+                        <button id="tab-pemilik_usaha" onclick="switchRole('pemilik_usaha')" class="flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium text-zinc-600 hover:text-charcoal transition-all duration-200 whitespace-nowrap">
+                            <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+                            <span>Pemilik Usaha</span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-sage-600"></span>
+                        </button>
+                        <button id="tab-admin" onclick="switchRole('admin')" class="flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium text-zinc-600 hover:text-charcoal transition-all duration-200 whitespace-nowrap">
+                            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                            <span>Admin</span>
+                        </button>
+                    </nav>
+
+                    <!-- Auth Button -->
+                    <div class="flex items-center gap-2">
+                        <button id="login-nav-btn" onclick="openLoginModal()" class="px-4 py-2 rounded-full bg-white border border-zinc-200 hover:border-charcoal text-xs font-medium text-charcoal flex items-center gap-1.5 transition-all whitespace-nowrap">
+                            <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+                            <span id="auth-btn-label">Masuk</span>
+                        </button>
+                        <button id="register-nav-btn" onclick="openRegisterModal()" class="px-4 py-2 rounded-full bg-charcoal border border-charcoal hover:bg-zinc-800 text-xs font-medium text-white flex items-center gap-1.5 transition-all whitespace-nowrap">
+                            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                            <span>Daftar</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: EKSPLOR KOST                                                  -->
+    <!-- ===================================================================== -->
+    <main id="view-pengguna" class="block">
+        <section class="pt-10 pb-8 sm:pt-14 sm:pb-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+            <div class="max-w-3xl mx-auto text-center space-y-4">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-zinc-200 text-[11px] font-medium text-zinc-600">
+                    <span class="w-1.5 h-1.5 rounded-full bg-sage-600"></span>
+                    Real-time Database Supabase • Ketersediaan Kamar Akurat
+                </div>
+                <h1 class="font-display font-bold text-3xl sm:text-5xl text-charcoal tracking-tight leading-[1.12]">
+                    Cari kost yang <span class="italic font-semibold text-sage-600">vibing</span> sama budget & kampusmu.
+                </h1>
+                <p class="text-zinc-500 text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
+                    Kurasi hunian strategis di sekitar kampus dengan booking langsung ke database pemilik, ulasan penghuni asli, dan verifikasi Mitra Pro.
+                </p>
+            </div>
+
+            <!-- Unified Floating Search Bar -->
+            <div class="mt-8 max-w-4xl mx-auto">
+                <div class="bg-white p-2 rounded-3xl sm:rounded-full border border-zinc-200/90 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <div class="flex-1 flex items-center gap-3 px-4 py-2.5 sm:border-r border-zinc-200">
+                        <i data-lucide="search" class="w-4 h-4 text-zinc-400 shrink-0"></i>
+                        <div class="w-full">
+                            <label for="search-input" class="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Lokasi / Area Kampus</label>
+                            <input type="text" id="search-input" oninput="debouncedFetchKosts()" placeholder="Jl. Kalimantan, Jawa, Mastrip..." class="w-full text-xs sm:text-sm font-medium text-charcoal placeholder:text-zinc-400 focus:outline-none bg-transparent">
+                        </div>
+                    </div>
+
+                    <div class="sm:w-52 flex items-center gap-3 px-4 py-2.5 sm:border-r border-zinc-200">
+                        <i data-lucide="wallet" class="w-4 h-4 text-zinc-400 shrink-0"></i>
+                        <div class="w-full">
+                            <label for="budget-select" class="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Budget Maksimal</label>
+                            <select id="budget-select" onchange="fetchKosts()" class="w-full text-xs sm:text-sm font-medium text-charcoal focus:outline-none bg-transparent cursor-pointer">
+                                <option value="2500000">Semua Budget</option>
+                                <option value="700000">&le; Rp 700rb / bln</option>
+                                <option value="900000">&le; Rp 900rb / bln</option>
+                                <option value="1200000">&le; Rp 1,2jt / bln</option>
+                                <option value="1500000">&le; Rp 1,5jt / bln</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="sm:w-44 flex items-center gap-3 px-4 py-2.5">
+                        <i data-lucide="users" class="w-4 h-4 text-zinc-400 shrink-0"></i>
+                        <div class="w-full">
+                            <label for="type-select" class="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Tipe Kost</label>
+                            <select id="type-select" onchange="fetchKosts()" class="w-full text-xs sm:text-sm font-medium text-charcoal focus:outline-none bg-transparent cursor-pointer">
+                                <option value="Semua">Semua Tipe</option>
+                                <option value="Putri">Kost Putri</option>
+                                <option value="Putra">Kost Putra</option>
+                                <option value="Campur">Kost Campur</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button onclick="document.getElementById('catalog-area').scrollIntoView({behavior: 'smooth'})" class="px-6 py-3.5 rounded-2xl sm:rounded-full bg-sage-600 hover:bg-sage-700 text-white text-xs font-semibold tracking-wide transition-colors flex items-center justify-center gap-2 shrink-0">
+                        <span>Temukan</span>
+                        <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Filter Chips & Sort -->
+                <div class="mt-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                        <button onclick="toggleFacilityChip(this, 'WiFi Kencang')" class="filter-chip px-3.5 py-1.5 rounded-full bg-white border border-zinc-200 text-xs font-medium text-zinc-600 hover:border-zinc-400 transition-all whitespace-nowrap flex items-center gap-1.5">
+                            <i data-lucide="wifi" class="w-3.5 h-3.5"></i> WiFi Kencang
+                        </button>
+                        <button onclick="toggleFacilityChip(this, 'KM Dalam')" class="filter-chip px-3.5 py-1.5 rounded-full bg-white border border-zinc-200 text-xs font-medium text-zinc-600 hover:border-zinc-400 transition-all whitespace-nowrap flex items-center gap-1.5">
+                            <i data-lucide="bath" class="w-3.5 h-3.5"></i> KM Dalam
+                        </button>
+                        <button onclick="toggleFacilityChip(this, 'AC')" class="filter-chip px-3.5 py-1.5 rounded-full bg-white border border-zinc-200 text-xs font-medium text-zinc-600 hover:border-zinc-400 transition-all whitespace-nowrap flex items-center gap-1.5">
+                            <i data-lucide="snowflake" class="w-3.5 h-3.5"></i> AC
+                        </button>
+                        <button onclick="toggleNearCampusChip(this)" id="chip-near" class="px-3.5 py-1.5 rounded-full bg-white border border-zinc-200 text-xs font-medium text-zinc-600 hover:border-zinc-400 transition-all whitespace-nowrap flex items-center gap-1.5">
+                            <i data-lucide="footprints" class="w-3.5 h-3.5"></i> Dekat Kampus (&le;350m)
+                        </button>
+                        <button onclick="toggleProChip(this)" id="chip-pro" class="px-3.5 py-1.5 rounded-full bg-white border border-zinc-200 text-xs font-medium text-zinc-600 hover:border-zinc-400 transition-all whitespace-nowrap flex items-center gap-1.5">
+                            <i data-lucide="badge-check" class="w-3.5 h-3.5 text-sage-600"></i> Mitra Pro
+                        </button>
+                        <button onclick="resetAllFilters()" id="reset-btn" class="hidden px-3 py-1.5 rounded-full text-xs font-medium text-zinc-500 hover:text-charcoal underline underline-offset-4 whitespace-nowrap">
+                            Reset
+                        </button>
+                    </div>
+
+                    <div class="flex items-center justify-between sm:justify-end gap-3 text-xs text-zinc-500 shrink-0">
+                        <span><strong id="result-count" class="text-charcoal font-semibold">0</strong> hunian</span>
+                        <select id="sort-select" onchange="fetchKosts()" class="bg-white border border-zinc-200 rounded-full px-3 py-1.5 text-xs font-medium text-charcoal focus:outline-none cursor-pointer">
+                            <option value="recommended">Urutkan: Rekomendasi</option>
+                            <option value="price-asc">Harga: Terendah</option>
+                            <option value="rating-desc">Rating: Tertinggi</option>
+                            <option value="distance-asc">Jarak: Terdekat</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Listing Grid + Skeleton Loader -->
+        <section id="catalog-area" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+            <div id="kost-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"></div>
+
+            <!-- Empty State -->
+            <div id="empty-state" class="hidden bg-white rounded-3xl border border-zinc-200/80 p-14 text-center max-w-lg mx-auto my-8 space-y-3">
+                <div class="w-12 h-12 rounded-2xl bg-alabaster border border-zinc-200 flex items-center justify-center mx-auto text-zinc-400">
+                    <i data-lucide="search-x" class="w-5 h-5"></i>
+                </div>
+                <h3 class="font-display font-bold text-lg text-charcoal">Tidak ada kost yang sesuai</h3>
+                <p class="text-xs text-zinc-500 leading-relaxed">Coba sesuaikan batas budget atau nonaktifkan beberapa filter fasilitas.</p>
+                <button onclick="resetAllFilters()" class="mt-2 px-5 py-2 rounded-full bg-charcoal text-white text-xs font-medium hover:bg-zinc-800 transition-colors">
+                    Tampilkan Semua Kost
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 3: ADMIN DASHBOARD                                               -->
+    <!-- ===================================================================== -->
+    <main id="view-admin" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-zinc-200 pb-6">
+            <div class="space-y-1.5">
+                <div class="inline-flex items-center gap-2 text-xs font-medium text-periwinkle-600">
+                    <span class="w-2 h-2 rounded-full bg-periwinkle-600"></span>
+                    Workspace Sistem
+                </div>
+                <h1 class="font-display font-bold text-2xl sm:text-3xl text-charcoal tracking-tight">Dashboard Admin</h1>
+                <p class="text-xs sm:text-sm text-zinc-500">Pantau seluruh pengguna, pemilik usaha, listing, dan aktivitas platform.</p>
+            </div>
+            <button onclick="fetchAdminDashboard()" class="px-4 py-2.5 rounded-full bg-white border border-zinc-200 hover:border-zinc-300 text-xs font-medium text-charcoal flex items-center gap-2">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                Refresh Data
+            </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-zinc-200/90">
+                <p class="text-xs text-zinc-500">Total Pengguna</p>
+                <p id="admin-users" class="mt-2 font-display font-bold text-2xl text-charcoal">-</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-zinc-200/90">
+                <p class="text-xs text-zinc-500">Pemilik Usaha</p>
+                <p id="admin-owners" class="mt-2 font-display font-bold text-2xl text-charcoal">-</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-zinc-200/90">
+                <p class="text-xs text-zinc-500">Listing Kost</p>
+                <p id="admin-listings" class="mt-2 font-display font-bold text-2xl text-charcoal">-</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-zinc-200/90">
+                <p class="text-xs text-zinc-500">Admin</p>
+                <p id="admin-count" class="mt-2 font-display font-bold text-2xl text-charcoal">-</p>
+            </div>
+        </div>
+
+        <div class="bg-white p-6 rounded-3xl border border-zinc-200/90 space-y-4">
+            <h2 class="font-display font-bold text-base text-charcoal">Aktivitas Platform</h2>
+            <div id="admin-activity" class="grid gap-3 sm:grid-cols-2"></div>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: MITRA PRO DASHBOARD (TERHUBUNG KE SUPABASE ANALYTICS & BOOKING)-->
+    <!-- ===================================================================== -->
+    <main id="view-pemilik_usaha" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-zinc-200 pb-6">
+            <div class="space-y-1.5">
+                <div class="inline-flex items-center gap-2 text-xs font-medium text-sage-600">
+                    <span class="w-2 h-2 rounded-full bg-sage-600"></span>
+                    Workspace Pemilik Kost • Live Database Supabase
+                </div>
+                <h1 class="font-display font-bold text-2xl sm:text-3xl text-charcoal tracking-tight">Dashboard Mitra Pro</h1>
+                <p class="text-xs sm:text-sm text-zinc-500">Data metrik di bawah ini ditarik secara real-time dari interaksi mahasiswa di database.</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button onclick="fetchMitraDashboard()" class="px-4 py-2.5 rounded-full bg-white border border-zinc-200 hover:border-zinc-300 text-xs font-medium text-charcoal flex items-center gap-2 transition-all">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                    <span>Refresh Data</span>
+                </button>
+                <button onclick="openAddKostModal()" class="px-4 py-2.5 rounded-full bg-charcoal hover:bg-zinc-800 text-white text-xs font-medium flex items-center gap-2 transition-all">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Tambah Listing Kost</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Real-Time KPI Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-zinc-200/90 space-y-3">
+                <div class="flex items-center justify-between text-zinc-400">
+                    <span class="text-xs font-medium text-zinc-500">Total Views Profil (DB)</span>
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                </div>
+                <div class="flex items-baseline justify-between">
+                    <span id="kpi-views" class="font-display font-bold text-2xl text-charcoal tracking-tight">0</span>
+                    <span class="text-[11px] font-medium text-sage-600 bg-sage-50 px-2 py-0.5 rounded-full">Real-time</span>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-zinc-200/90 space-y-3">
+                <div class="flex items-center justify-between text-zinc-400">
+                    <span class="text-xs font-medium text-zinc-500">Klik WhatsApp (DB)</span>
+                    <i data-lucide="message-circle" class="w-4 h-4"></i>
+                </div>
+                <div class="flex items-baseline justify-between">
+                    <span id="kpi-wa-clicks" class="font-display font-bold text-2xl text-charcoal tracking-tight">0</span>
+                    <span class="text-[11px] font-medium text-sage-600 bg-sage-50 px-2 py-0.5 rounded-full">Leads</span>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-zinc-200/90 space-y-3">
+                <div class="flex items-center justify-between text-zinc-400">
+                    <span class="text-xs font-medium text-zinc-500">Tingkat Konversi (CTR)</span>
+                    <i data-lucide="trending-up" class="w-4 h-4"></i>
+                </div>
+                <div class="flex items-baseline justify-between">
+                    <span id="kpi-ctr" class="font-display font-bold text-2xl text-charcoal tracking-tight">0%</span>
+                    <span class="text-[11px] font-medium text-periwinkle-600 bg-periwinkle-50 px-2 py-0.5 rounded-full">Otomatis</span>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-zinc-200/90 space-y-3">
+                <div class="flex items-center justify-between text-zinc-400">
+                    <span class="text-xs font-medium text-zinc-500">Listing Aktif / Pro</span>
+                    <i data-lucide="building-2" class="w-4 h-4 text-sage-600"></i>
+                </div>
+                <div class="flex items-baseline justify-between">
+                    <span id="kpi-listings" class="font-display font-bold text-2xl text-charcoal">0 / 0</span>
+                    <span class="text-[11px] font-medium text-sage-600 bg-sage-50 px-2 py-0.5 rounded-full">Verified</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabel Pengajuan Booking Masuk (Supabase Bookings) -->
+        <div class="bg-white p-6 rounded-3xl border border-zinc-200/90 space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="font-display font-bold text-base text-charcoal">Pengajuan Booking & Survei Masuk</h2>
+                    <p class="text-xs text-zinc-500">Konfirmasi booking akan otomatis mengurangi stok kamar tersedia di katalog.</p>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="border-b border-zinc-200 text-zinc-400 uppercase text-[10px] tracking-wider">
+                            <th class="py-3 px-3">Calon Penghuni</th>
+                            <th class="py-3 px-3">Kost Tujuan</th>
+                            <th class="py-3 px-3">Durasi & Total</th>
+                            <th class="py-3 px-3">Tgl Masuk</th>
+                            <th class="py-3 px-3">Status</th>
+                            <th class="py-3 px-3 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bookings-table-body" class="divide-y divide-zinc-100">
+                        <tr><td colspan="6" class="py-6 text-center text-zinc-400">Memuat data pengajuan booking...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL DETAIL KOST + FORM BOOKING LANGSUNG KE SUPABASE                 -->
+    <!-- ===================================================================== -->
+    <div id="kost-modal" class="fixed inset-0 z-50 hidden bg-charcoal/40 backdrop-blur-xs p-4 sm:p-6 flex items-center justify-center">
+        <div class="bg-white w-full max-w-4xl rounded-3xl border border-zinc-200 overflow-hidden max-h-[92vh] flex flex-col">
+            <div class="px-6 py-4 border-b border-zinc-100 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span id="modal-type-badge" class="px-3 py-1 rounded-full text-xs font-medium bg-alabaster border border-zinc-200 text-charcoal">Putri</span>
+                    <span id="modal-rooms-badge" class="px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">Sisa 2 kamar</span>
+                    <span id="modal-pro-badge" class="hidden px-3 py-1 rounded-full text-xs font-medium bg-sage-50 text-sage-700 border border-sage-200 flex items-center gap-1">
+                        <i data-lucide="badge-check" class="w-3.5 h-3.5"></i> Verified Pro
+                    </span>
+                </div>
+                <button onclick="closeKostModal()" class="w-8 h-8 rounded-full bg-alabaster hover:bg-zinc-200/70 flex items-center justify-center text-zinc-600 transition-colors">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-8">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+                    <!-- Foto & Lokasi -->
+                    <div class="md:col-span-6 space-y-3">
+                        <div class="rounded-2xl overflow-hidden aspect-[4/3] bg-zinc-100 border border-zinc-200/60">
+                            <img id="modal-img" src="" alt="Preview Kost" class="w-full h-full object-cover">
+                        </div>
+                        <div class="flex items-center justify-between text-xs text-zinc-500 px-1">
+                            <span class="flex items-center gap-1.5"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-sage-600"></i> <span id="modal-area">Area</span></span>
+                            <span id="modal-distance" class="font-medium text-charcoal">250m ke kampus</span>
+                        </div>
+                        <p id="modal-desc" class="text-xs text-zinc-500 leading-relaxed pt-1">Deskripsi kost...</p>
+                        <div>
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block mb-1.5">Fasilitas</span>
+                            <div id="modal-facilities" class="flex flex-wrap gap-1.5"></div>
+                        </div>
+                    </div>
+
+                    <!-- Form Pengajuan Booking & Chat WA -->
+                    <div class="md:col-span-6 flex flex-col justify-between space-y-4 bg-alabaster p-5 rounded-2xl border border-zinc-200/80">
+                        <div>
+                            <div class="flex items-start justify-between gap-2 mb-3">
+                                <h2 id="modal-title" class="font-display font-bold text-xl text-charcoal tracking-tight">Nama Kost</h2>
+                                <div class="flex items-center gap-1 text-xs font-semibold text-charcoal bg-white px-2.5 py-1 rounded-full border border-zinc-200 shrink-0">
+                                    <i data-lucide="star" class="w-3.5 h-3.5 fill-charcoal text-charcoal"></i>
+                                    <span id="modal-rating">4.9</span>
+                                </div>
+                            </div>
+
+                            <form onsubmit="handleBookingSubmit(event)" class="space-y-3 text-xs">
+                                <div>
+                                    <label class="block font-medium text-zinc-600 mb-1">Nama Lengkap Mahasiswa *</label>
+                                    <input type="text" id="booking-name" required placeholder="Contoh: Raka Pratama" class="w-full px-3 py-2 rounded-xl bg-white border border-zinc-200 focus:outline-none focus:border-sage-600">
+                                </div>
+                                <div class="grid grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label class="block font-medium text-zinc-600 mb-1">No. WhatsApp *</label>
+                                        <input type="tel" id="booking-wa" required placeholder="08123456789" class="w-full px-3 py-2 rounded-xl bg-white border border-zinc-200 focus:outline-none focus:border-sage-600">
+                                    </div>
+                                    <div>
+                                        <label class="block font-medium text-zinc-600 mb-1">Rencana Masuk *</label>
+                                        <input type="date" id="booking-date" required class="w-full px-3 py-2 rounded-xl bg-white border border-zinc-200 focus:outline-none focus:border-sage-600">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block font-medium text-zinc-600 mb-1">Durasi Sewa</label>
+                                    <select id="rent-duration" onchange="updateRentSimulation()" class="w-full px-3 py-2 rounded-xl bg-white border border-zinc-200 font-medium text-charcoal focus:outline-none">
+                                        <option value="1">1 Bulan</option>
+                                        <option value="3">3 Bulan (Diskon 3%)</option>
+                                        <option value="6">1 Semester / 6 Bln (Diskon 5%)</option>
+                                    </select>
+                                </div>
+
+                                <div class="pt-2 border-t border-zinc-200/80 flex items-baseline justify-between">
+                                    <span class="text-xs font-medium text-zinc-500">Total Estimasi</span>
+                                    <span id="modal-total-price" class="font-display font-bold text-lg text-charcoal">Rp 850.000</span>
+                                </div>
+
+                                <button type="submit" id="btn-submit-booking" class="w-full py-3 rounded-full bg-charcoal hover:bg-zinc-800 text-white font-semibold transition-colors">
+                                    Ajukan Booking Kamar
+                                </button>
+                            </form>
+                        </div>
+
+                        <button onclick="contactOwnerWhatsApp()" class="w-full py-2.5 rounded-full bg-sage-600 hover:bg-sage-700 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-2">
+                            <i data-lucide="message-circle" class="w-4 h-4"></i>
+                            <span>Chat Langsung via WhatsApp</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Ulasan Penghuni -->
+                <div class="border-t border-zinc-100 pt-6 grid grid-cols-1 md:grid-cols-12 gap-6">
+                    <div class="md:col-span-7 space-y-3">
+                        <h3 class="font-display font-bold text-sm text-charcoal">Ulasan Penghuni Asli (<span id="modal-review-count">0</span>)</h3>
+                        <div id="modal-reviews-list" class="space-y-2.5 max-h-56 overflow-y-auto pr-1"></div>
+                    </div>
+
+                    <form onsubmit="handleAddReview(event)" class="md:col-span-5 bg-alabaster p-4 rounded-2xl border border-zinc-200/80 space-y-3">
+                        <h4 class="font-display font-semibold text-xs text-charcoal">Tulis Ulasan Jujurmu</h4>
+                        <input type="text" id="review-author" required placeholder="Nama & Fakultas (cth: Raka, Fasilkom)" class="w-full px-3 py-2 rounded-xl bg-white border border-zinc-200 text-xs focus:outline-none focus:border-sage-600">
+                        <select id="review-stars" class="w-full px-3 py-2 rounded-xl bg-white border border-zinc-200 text-xs font-medium text-charcoal focus:outline-none">
+                            <option value="5">5.0 — Sangat Nyaman & Sesuai Foto</option>
+                            <option value="4">4.0 — Nyaman & Recommended</option>
+                            <option value="3">3.0 — Cukup Oke</option>
+                            <option value="2">2.0 — Kurang Sesuai</option>
+                        </select>
+                        <textarea id="review-comment" required rows="2" placeholder="Spill kecepatan WiFi, kebersihan, atau suasana kost..." class="w-full px-3 py-2 rounded-xl bg-white border border-zinc-200 text-xs focus:outline-none focus:border-sage-600"></textarea>
+                        <button type="submit" class="w-full py-2.5 rounded-full bg-charcoal hover:bg-zinc-800 text-white text-xs font-medium transition-colors">
+                            Publikasikan Ulasan
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL TAMBAH LISTING KOST BARU (MITRA PRO -> POST /api/kosts)         -->
+    <!-- ===================================================================== -->
+    <div id="add-kost-modal" class="fixed inset-0 z-50 hidden bg-charcoal/40 backdrop-blur-xs p-4 flex items-center justify-center">
+        <div class="bg-white w-full max-w-lg rounded-3xl border border-zinc-200 overflow-hidden">
+            <div class="px-6 py-4 border-b border-zinc-100 flex items-center justify-between">
+                <h3 class="font-display font-bold text-base text-charcoal">Tambah Listing Kost ke Database</h3>
+                <button onclick="closeAddKostModal()" class="w-8 h-8 rounded-full bg-alabaster hover:bg-zinc-200/70 flex items-center justify-center text-zinc-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="add-kost-form" onsubmit="handleAddNewKost(event)" class="p-6 space-y-4 text-xs">
+                <div>
+                    <label class="block font-medium text-zinc-600 mb-1">Nama Kost *</label>
+                    <input type="text" id="new-kost-name" required placeholder="Contoh: Kost Aesthetic Tegalboto" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-medium text-zinc-600 mb-1">Area / Jalan *</label>
+                        <input type="text" id="new-kost-area" required placeholder="Jl. Kalimantan" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                    </div>
+                    <div>
+                        <label class="block font-medium text-zinc-600 mb-1">Jarak ke Kampus (m) *</label>
+                        <input type="number" id="new-kost-distance" required min="50" max="5000" value="250" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block font-medium text-zinc-600 mb-1">Harga / Bln *</label>
+                        <input type="number" id="new-kost-price" required min="300000" step="50000" value="950000" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                    </div>
+                    <div>
+                        <label class="block font-medium text-zinc-600 mb-1">Tipe *</label>
+                        <select id="new-kost-type" class="w-full px-3 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                            <option value="Putri">Putri</option>
+                            <option value="Putra">Putra</option>
+                            <option value="Campur">Campur</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-medium text-zinc-600 mb-1">Kamar Kosong *</label>
+                        <input type="number" id="new-kost-rooms" required min="1" max="50" value="3" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-medium text-zinc-600 mb-1.5">Fasilitas</label>
+                    <div class="flex flex-wrap gap-2">
+                        <label class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-alabaster border border-zinc-200 cursor-pointer"><input type="checkbox" value="WiFi Kencang" checked class="new-fac accent-sage-600"> WiFi Kencang</label>
+                        <label class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-alabaster border border-zinc-200 cursor-pointer"><input type="checkbox" value="KM Dalam" checked class="new-fac accent-sage-600"> KM Dalam</label>
+                        <label class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-alabaster border border-zinc-200 cursor-pointer"><input type="checkbox" value="AC" class="new-fac accent-sage-600"> AC</label>
+                        <label class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-alabaster border border-zinc-200 cursor-pointer"><input type="checkbox" value="Parkir Motor" checked class="new-fac accent-sage-600"> Parkir Motor</label>
+                    </div>
+                </div>
+                <label class="flex items-center justify-between p-3.5 rounded-2xl bg-sage-50 border border-sage-200 cursor-pointer">
+                    <div>
+                        <span class="font-semibold text-sage-800 block">Aktifkan Verified Pro & Spotlight</span>
+                        <span class="text-[11px] text-sage-700">Prioritas tampil di urutan teratas Eksplor Kost</span>
+                    </div>
+                    <input type="checkbox" id="new-kost-pro" checked class="w-4 h-4 accent-sage-600">
+                </label>
+                <button type="submit" class="w-full py-3 rounded-full bg-charcoal hover:bg-zinc-800 text-white font-semibold transition-colors">
+                    Simpan & Publikasikan ke Supabase
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL LOGIN                                                             -->
+    <!-- ===================================================================== -->
+    <div id="login-modal" class="fixed inset-0 z-50 hidden bg-charcoal/40 backdrop-blur-xs p-4 flex items-center justify-center">
+        <div class="bg-white w-full max-w-sm rounded-3xl border border-zinc-200 overflow-hidden">
+            <div class="px-6 py-4 border-b border-zinc-100 flex items-center justify-between">
+                <h3 class="font-display font-bold text-base text-charcoal">Masuk ke KostBantu</h3>
+                <button onclick="closeLoginModal()" class="w-8 h-8 rounded-full bg-alabaster hover:bg-zinc-200/70 flex items-center justify-center text-zinc-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div id="login-logged-out-view" class="p-6 space-y-4 text-xs">
+                <form onsubmit="handleLoginSubmit(event)" class="space-y-3">
+                    <div>
+                        <label class="block font-medium text-zinc-600 mb-1">Email</label>
+                        <input type="email" id="login-email" required placeholder="nama@email.com" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                    </div>
+                    <div>
+                        <label class="block font-medium text-zinc-600 mb-1">Password</label>
+                        <input type="password" id="login-password" required minlength="6" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                    </div>
+                    <button type="submit" class="w-full py-2.5 rounded-full bg-charcoal text-white font-semibold hover:bg-zinc-800">Masuk</button>
+                </form>
+                <button onclick="closeLoginModal(); openRegisterModal()" class="w-full text-center text-xs text-sage-700 font-medium hover:underline">Belum punya akun? Daftar sekarang</button>
+            </div>
+            <div id="login-logged-in-view" class="hidden p-6 space-y-4 text-xs text-center">
+                <p class="text-zinc-500">Masuk sebagai:</p>
+                <p id="logged-in-email" class="font-display font-bold text-sm text-charcoal"></p>
+                <button onclick="handleLogout()" class="w-full py-2.5 rounded-full bg-red-600 text-white font-semibold hover:bg-red-700">Keluar (Logout)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL REGISTRASI                                                      -->
+    <div id="register-modal" class="fixed inset-0 z-50 hidden bg-charcoal/40 backdrop-blur-xs p-4 flex items-center justify-center">
+        <div class="bg-white w-full max-w-sm rounded-3xl border border-zinc-200 overflow-hidden">
+            <div class="px-6 py-4 border-b border-zinc-100 flex items-center justify-between">
+                <h3 class="font-display font-bold text-base text-charcoal">Daftar Akun KostBantu</h3>
+                <button onclick="closeRegisterModal()" class="w-8 h-8 rounded-full bg-alabaster hover:bg-zinc-200/70 flex items-center justify-center text-zinc-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form onsubmit="handleRegisterSubmit(event)" class="p-6 space-y-3 text-xs">
+                <div>
+                    <label for="register-name" class="block font-medium text-zinc-600 mb-1">Nama Lengkap</label>
+                    <input type="text" id="register-name" required placeholder="Nama Anda" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                </div>
+                <div>
+                    <label for="register-email" class="block font-medium text-zinc-600 mb-1">Email</label>
+                    <input type="email" id="register-email" required placeholder="nama@email.com" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                </div>
+                <div>
+                    <label for="register-password" class="block font-medium text-zinc-600 mb-1">Password (min. 6 karakter)</label>
+                    <input type="password" id="register-password" required minlength="6" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                </div>
+                <div>
+                    <label for="register-role" class="block font-medium text-zinc-600 mb-1">Daftar sebagai</label>
+                    <select id="register-role" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
+                        <option value="pengguna">Pengguna</option>
+                        <option value="pemilik_usaha">Pemilik Usaha</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-full bg-sage-600 text-white font-semibold hover:bg-sage-700">Daftar</button>
+                <button type="button" onclick="closeRegisterModal(); openLoginModal()" class="w-full text-center text-xs text-zinc-500 font-medium hover:text-charcoal">Sudah punya akun? Masuk</button>
+            </form>
+        </div>
+    </div>
+
+    <footer class="border-t border-zinc-200/80 py-8 mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
+            <span class="font-display font-bold text-sm text-charcoal">KostBantu<span class="text-sage-600">.</span></span>
+            <span>Arsitektur Full-Stack • Frontend + Express API + Supabase PostgreSQL</span>
+        </div>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- FRONTEND CLIENT LOGIC (TERHUBUNG KE BACKEND API & SUPABASE AUTH)      -->
+    <!-- ===================================================================== -->
+    <script>
+        // 1. KONFIGURASI BACKEND API & SUPABASE
+        // Ganti API_BASE_URL dengan URL Vercel Backend Anda setelah deploy (misal: 'https://kostbantu-api.vercel.app/api')
+        const API_BASE_URL = 'http://localhost:3000/api';
+        
+        // Opsional: Masukkan URL & Anon Key Supabase untuk fitur Login/Register & Realtime
+        const SUPABASE_URL = 'https://MASUKKAN_PROJECT_ID_ANDA.supabase.co';
+        const SUPABASE_ANON_KEY = 'MASUKKAN_ANON_PUBLIC_KEY_ANDA';
+        
+        let sbClient = null;
+        if (SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.includes('MASUKKAN_')) {
+            sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        }
+
+        let kostListCache = [];
+        let activeFacilities = [];
+        let filterNearCampus = false;
+        let filterProOnly = false;
+        let selectedKost = null;
+        let currentSession = null;
+        let debounceTimer = null;
+
+        function formatRupiah(num) {
+            return 'Rp ' + Number(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+        }
+
+        function showToast(msg) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'bg-charcoal text-white px-4 py-3 rounded-2xl shadow-lg text-xs font-medium flex items-center justify-between gap-3 pointer-events-auto transition-all duration-300 opacity-0 translate-y-2';
+            toast.innerHTML = `<span>${msg}</span><button onclick="this.parentElement.remove()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>`;
+            container.appendChild(toast);
+            lucide.createIcons();
+            requestAnimationFrame(() => toast.classList.remove('opacity-0', 'translate-y-2'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // Cek koneksi ke Backend API
+        async function checkApiHealth() {
+            const badge = document.getElementById('api-status-badge');
+            try {
+                const res = await fetch(`${API_BASE_URL}/health`);
+                if (res.ok) {
+                    badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sage-50 border border-sage-200 text-[10px] font-medium text-sage-700';
+                    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-sage-600"></span> API Connected';
+                } else {
+                    throw new Error();
+                }
+            } catch {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-50 border border-red-200 text-[10px] font-medium text-red-700';
+                badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-red-500"></span> Backend Offline';
+            }
+        }
+
+        function switchRole(role) {
+            ['pengguna', 'pemilik_usaha', 'admin'].forEach(v => {
+                document.getElementById(`view-${v}`).classList.add('hidden');
+                const tab = document.getElementById(`tab-${v}`);
+                tab.classList.remove('pill-active');
+                tab.classList.add('text-zinc-600');
+            });
+            document.getElementById(`view-${role}`).classList.remove('hidden');
+            const active = document.getElementById(`tab-${role}`);
+            active.classList.add('pill-active');
+            active.classList.remove('text-zinc-600');
+            if (role === 'pemilik_usaha') fetchMitraDashboard();
+            if (role === 'admin') fetchAdminDashboard();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function toggleFacilityChip(btn, fac) {
+            if (activeFacilities.includes(fac)) {
+                activeFacilities = activeFacilities.filter(f => f !== fac);
+                btn.classList.remove('chip-active');
+            } else {
+                activeFacilities.push(fac);
+                btn.classList.add('chip-active');
+            }
+            fetchKosts();
+        }
+
+        function toggleNearCampusChip(btn) {
+            filterNearCampus = !filterNearCampus;
+            btn.classList.toggle('chip-active', filterNearCampus);
+            fetchKosts();
+        }
+
+        function toggleProChip(btn) {
+            filterProOnly = !filterProOnly;
+            btn.classList.toggle('chip-active', filterProOnly);
+            fetchKosts();
+        }
+
+        function resetAllFilters() {
+            document.getElementById('search-input').value = '';
+            document.getElementById('budget-select').value = '2500000';
+            document.getElementById('type-select').value = 'Semua';
+            document.getElementById('sort-select').value = 'recommended';
+            activeFacilities = [];
+            filterNearCampus = false;
+            filterProOnly = false;
+            document.querySelectorAll('.filter-chip, #chip-near, #chip-pro').forEach(el => el.classList.remove('chip-active'));
+            fetchKosts();
+        }
+
+        function debouncedFetchKosts() {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(fetchKosts, 300);
+        }
+
+        // Ambil daftar kost dari Backend API (GET /api/kosts)
+        async function fetchKosts() {
+            const grid = document.getElementById('kost-grid');
+            const empty = document.getElementById('empty-state');
+
+            const search = document.getElementById('search-input').value.trim();
+            const maxBudget = document.getElementById('budget-select').value;
+            const type = document.getElementById('type-select').value;
+            const sort = document.getElementById('sort-select').value;
+
+            const hasActiveFilter = search !== '' || Number(maxBudget) < 2500000 || type !== 'Semua' || activeFacilities.length > 0 || filterNearCampus || filterProOnly;
+            document.getElementById('reset-btn').classList.toggle('hidden', !hasActiveFilter);
+
+            // Render Skeleton Loading
+            grid.innerHTML = Array(4).fill(0).map(() => `
+                <div class="animate-pulse space-y-3">
+                    <div class="aspect-[4/3] rounded-2xl bg-zinc-200/80"></div>
+                    <div class="h-4 bg-zinc-200/80 rounded w-3/4"></div>
+                    <div class="h-3 bg-zinc-200/80 rounded w-1/2"></div>
+                </div>
+            `).join('');
+
+            const params = new URLSearchParams({
+                search,
+                maxBudget,
+                type,
+                sort,
+                nearCampus: filterNearCampus,
+                proOnly: filterProOnly,
+                facilities: activeFacilities.join(',')
+            });
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/kosts?${params.toString()}`);
+                const json = await res.json();
+                if (!json.success) throw new Error(json.error);
+
+                kostListCache = json.data;
+                document.getElementById('result-count').textContent = json.count;
+
+                if (json.data.length === 0) {
+                    grid.innerHTML = '';
+                    empty.classList.remove('hidden');
+                    return;
+                }
+
+                empty.classList.add('hidden');
+                renderKostCards(json.data);
+            } catch (err) {
+                grid.innerHTML = `<div class="col-span-full bg-red-50 border border-red-200 text-red-700 p-6 rounded-2xl text-xs text-center">Gagal memuat data dari Backend API (${API_BASE_URL}). Pastikan server backend berjalan dan .env sudah dikonfigurasi.</div>`;
+            }
+        }
+
+        function renderKostCards(list) {
+            const grid = document.getElementById('kost-grid');
+            grid.innerHTML = list.map(kost => `
+                <article onclick="openKostModal(${kost.id})" class="group cursor-pointer space-y-3">
+                    <div class="relative aspect-[4/3] rounded-2xl overflow-hidden bg-zinc-200 border border-zinc-200/60">
+                        <img src="${kost.image_url}" onerror="this.src='https://placehold.co/600x450/F2F6F4/2E5A44?text=${encodeURIComponent(kost.name)}'" alt="${kost.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out">
+                        <div class="absolute top-3 left-3 flex items-center gap-1.5">
+                            <span class="px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-xs text-[11px] font-medium text-charcoal">${kost.type}</span>
+                            ${kost.is_pro ? `
+                                <span class="px-2.5 py-1 rounded-full bg-charcoal/85 backdrop-blur-xs text-[11px] font-medium text-white flex items-center gap-1">
+                                    <i data-lucide="badge-check" class="w-3 h-3 text-sage-200"></i> Verified Pro
+                                </span>
+                            ` : ''}
+                        </div>
+                        <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between">
+                            <span class="px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-xs text-[11px] font-medium text-charcoal flex items-center gap-1">
+                                <i data-lucide="footprints" class="w-3 h-3 text-sage-600"></i> ${kost.distance}m
+                            </span>
+                            <span class="px-2.5 py-1 rounded-full ${kost.available_rooms > 0 ? 'bg-sage-600 text-white' : 'bg-red-600 text-white'} text-[10px] font-semibold">
+                                ${kost.available_rooms > 0 ? `Sisa ${kost.available_rooms} kamar` : 'Penuh'}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1 px-0.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="font-display font-semibold text-base text-charcoal group-hover:text-sage-600 transition-colors truncate">${kost.name}</h3>
+                            <span class="flex items-center gap-1 text-xs font-medium text-charcoal shrink-0">
+                                <i data-lucide="star" class="w-3.5 h-3.5 fill-charcoal text-charcoal"></i> ${kost.avgRating}
+                            </span>
+                        </div>
+                        <p class="text-xs text-zinc-500 truncate">${kost.area}</p>
+                        <p class="text-[11px] text-zinc-400 truncate">${(kost.facilities || []).slice(0, 3).join(' · ')}</p>
+                        <div class="pt-1 flex items-baseline gap-1">
+                            <span class="font-display font-bold text-sm text-charcoal">${formatRupiah(kost.price)}</span>
+                            <span class="text-xs text-zinc-400">/ bulan</span>
+                        </div>
+                    </div>
+                </article>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function openKostModal(id) {
+            const kost = kostListCache.find(k => k.id === id);
+            if (!kost) return;
+            selectedKost = kost;
+
+            // Catat view ke Supabase secara asynchronous
+            fetch(`${API_BASE_URL}/kosts/${id}/track`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'view' })
+            }).catch(() => {});
+
+            document.getElementById('modal-title').textContent = kost.name;
+            document.getElementById('modal-area').textContent = kost.area;
+            document.getElementById('modal-distance').textContent = `${kost.distance}m dari kampus`;
+            document.getElementById('modal-desc').textContent = kost.description || '';
+            document.getElementById('modal-img').src = kost.image_url;
+            document.getElementById('modal-type-badge').textContent = `Kost ${kost.type}`;
+            document.getElementById('modal-rooms-badge').textContent = kost.available_rooms > 0 ? `Sisa ${kost.available_rooms} kamar` : 'Kamar Penuh';
+            document.getElementById('modal-pro-badge').classList.toggle('hidden', !kost.is_pro);
+            document.getElementById('modal-rating').textContent = kost.avgRating;
+
+            document.getElementById('modal-facilities').innerHTML = (kost.facilities || []).map(f => `
+                <span class="px-3 py-1 rounded-full bg-alabaster border border-zinc-200 text-xs text-charcoal">${f}</span>
+            `).join('');
+
+            // Set default tanggal masuk besok
+            const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+            document.getElementById('booking-date').value = tomorrow;
+
+            document.getElementById('rent-duration').value = '1';
+            updateRentSimulation();
+            renderModalReviews(kost.reviews || []);
+
+            document.getElementById('kost-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeKostModal() {
+            document.getElementById('kost-modal').classList.add('hidden');
+            selectedKost = null;
+        }
+
+        function updateRentSimulation() {
+            if (!selectedKost) return;
+            const months = Number(document.getElementById('rent-duration').value);
+            let total = selectedKost.price * months;
+            if (months === 3) total = Math.round(total * 0.97);
+            if (months === 6) total = Math.round(total * 0.95);
+            document.getElementById('modal-total-price').textContent = formatRupiah(total);
+        }
+
+        function renderModalReviews(reviews) {
+            document.getElementById('modal-review-count').textContent = reviews.length;
+            if (reviews.length === 0) {
+                document.getElementById('modal-reviews-list').innerHTML = '<p class="text-xs text-zinc-400">Belum ada ulasan untuk kost ini.</p>';
+                return;
+            }
+            document.getElementById('modal-reviews-list').innerHTML = reviews.map(r => `
+                <div class="p-3.5 rounded-2xl bg-alabaster border border-zinc-200/70 space-y-1">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-semibold text-charcoal">${r.author_name}</span>
+                        <span class="text-zinc-500 font-medium">★ ${r.rating}.0</span>
+                    </div>
+                    <p class="text-xs text-zinc-600 leading-relaxed">"${r.comment}"</p>
+                </div>
+            `).join('');
+        }
+
+        // Submit Booking ke Backend API -> Supabase
+        async function handleBookingSubmit(e) {
+            e.preventDefault();
+            if (!selectedKost) return;
+
+            const payload = {
+                kost_id: selectedKost.id,
+                tenant_name: document.getElementById('booking-name').value.trim(),
+                tenant_whatsapp: document.getElementById('booking-wa').value.trim(),
+                duration_months: Number(document.getElementById('rent-duration').value),
+                move_in_date: document.getElementById('booking-date').value
+            };
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/bookings`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+                if (!json.success) throw new Error(json.error);
+
+                showToast('Booking berhasil dikirim ke pemilik kost!');
+                closeKostModal();
+            } catch (err) {
+                showToast(`Gagal booking: ${err.message}`);
+            }
+        }
+
+        // Submit Ulasan ke Backend API -> Supabase
+        async function handleAddReview(e) {
+            e.preventDefault();
+            if (!selectedKost) return;
+
+            const payload = {
+                author_name: document.getElementById('review-author').value.trim(),
+                rating: Number(document.getElementById('review-stars').value),
+                comment: document.getElementById('review-comment').value.trim()
+            };
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/kosts/${selectedKost.id}/reviews`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+                if (!json.success) throw new Error(json.error);
+
+                selectedKost.reviews.unshift(json.data);
+                renderModalReviews(selectedKost.reviews);
+                document.getElementById('review-author').value = '';
+                document.getElementById('review-comment').value = '';
+                showToast('Ulasan tersimpan di database.');
+                fetchKosts();
+            } catch (err) {
+                showToast(`Gagal mengirim ulasan: ${err.message}`);
+            }
+        }
+
+        // Klik WA -> Catat metrik ke Supabase & Buka WhatsApp
+        function contactOwnerWhatsApp() {
+            if (!selectedKost) return;
+            fetch(`${API_BASE_URL}/kosts/${selectedKost.id}/track`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'wa_click' })
+            }).catch(() => {});
+
+            const waNum = selectedKost.whatsapp_contact || '6281234567890';
+            const text = encodeURIComponent(`Halo pemilik ${selectedKost.name}, saya tertarik dengan kamar kost yang ada di KostBantu.`);
+            window.open(`https://wa.me/${waNum}?text=${text}`, '_blank');
+        }
+
+        // ====================================================================
+        // MITRA PRO DASHBOARD LOGIC
+        // ====================================================================
+        async function fetchAdminDashboard() {
+            try {
+                const res = await fetch(`${API_BASE_URL}/admin/dashboard`);
+                const json = await res.json();
+                if (!json.success) throw new Error(json.error);
+
+                document.getElementById('admin-users').textContent = json.users;
+                document.getElementById('admin-owners').textContent = json.owners;
+                document.getElementById('admin-listings').textContent = json.listings;
+                document.getElementById('admin-count').textContent = json.admins;
+                document.getElementById('admin-activity').innerHTML = json.activity.map(item => `
+                    <div class="p-4 rounded-2xl bg-alabaster border border-zinc-200/80">
+                        <p class="text-xs font-semibold text-charcoal">${item.title}</p>
+                        <p class="mt-1 text-[11px] text-zinc-500">${item.detail}</p>
+                    </div>
+                `).join('');
+            } catch (err) {
+                document.getElementById('admin-users').textContent = '0';
+                document.getElementById('admin-owners').textContent = '0';
+                document.getElementById('admin-listings').textContent = '8';
+                document.getElementById('admin-count').textContent = '0';
+                document.getElementById('admin-activity').innerHTML = `
+                    <div class="p-4 rounded-2xl bg-alabaster border border-zinc-200/80">
+                        <p class="text-xs font-semibold text-charcoal">Mode Demo Aktif</p>
+                        <p class="mt-1 text-[11px] text-zinc-500">${err.message}</p>
+                    </div>`;
+            }
+        }
+
+        async function fetchMitraDashboard() {
+            try {
+                const res = await fetch(`${API_BASE_URL}/mitra/dashboard`);
+                const json = await res.json();
+                if (!json.success) throw new Error(json.error);
+
+                document.getElementById('kpi-views').textContent = json.kpi.totalViews.toLocaleString('id-ID');
+                document.getElementById('kpi-wa-clicks').textContent = json.kpi.totalWaClicks.toLocaleString('id-ID');
+                document.getElementById('kpi-ctr').textContent = json.kpi.ctr;
+                document.getElementById('kpi-listings').textContent = `${json.kpi.activeListings} / ${json.kpi.proListings} Pro`;
+
+                const tbody = document.getElementById('bookings-table-body');
+                if (json.bookings.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-zinc-400">Belum ada pengajuan booking masuk.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = json.bookings.map(b => `
+                    <tr class="hover:bg-alabaster/60">
+                        <td class="py-3 px-3">
+                            <div class="font-semibold text-charcoal">${b.tenant_name}</div>
+                            <div class="text-[11px] text-zinc-400">${b.tenant_whatsapp}</div>
+                        </td>
+                        <td class="py-3 px-3 font-medium text-charcoal">${b.kost ? b.kost.name : '-'}</td>
+                        <td class="py-3 px-3">
+                            <div>${b.duration_months} Bulan</div>
+                            <div class="font-semibold text-sage-700">${formatRupiah(b.total_price)}</div>
+                        </td>
+                        <td class="py-3 px-3 text-zinc-600">${b.move_in_date}</td>
+                        <td class="py-3 px-3">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                                b.status === 'confirmed' ? 'bg-sage-50 text-sage-700' :
+                                b.status === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'
+                            }">${b.status.toUpperCase()}</span>
+                        </td>
+                        <td class="py-3 px-3 text-right space-x-1">
+                            ${b.status === 'pending' ? `
+                                <button onclick="updateBookingStatus('${b.id}', 'confirmed')" class="px-2.5 py-1 rounded-full bg-sage-600 text-white text-[11px] hover:bg-sage-700">Terima</button>
+                                <button onclick="updateBookingStatus('${b.id}', 'rejected')" class="px-2.5 py-1 rounded-full bg-zinc-200 text-charcoal text-[11px] hover:bg-zinc-300">Tolak</button>
+                            ` : '<span class="text-zinc-400">-</span>'}
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (err) {
+                showToast('Gagal memuat data dashboard Mitra.');
+            }
+        }
+
+        async function updateBookingStatus(bookingId, status) {
+            try {
+                const res = await fetch(`${API_BASE_URL}/bookings/${bookingId}/status`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status })
+                });
+                const json = await res.json();
+                if (!json.success) throw new Error(json.error);
+                showToast(`Booking berhasil di-${status}.`);
+                fetchMitraDashboard();
+                fetchKosts();
+            } catch (err) {
+                showToast(`Error: ${err.message}`);
+            }
+        }
+
+        function openAddKostModal() { document.getElementById('add-kost-modal').classList.remove('hidden'); }
+        function closeAddKostModal() { document.getElementById('add-kost-modal').classList.add('hidden'); }
+
+        async function handleAddNewKost(e) {
+            e.preventDefault();
+            const facilities = Array.from(document.querySelectorAll('.new-fac:checked')).map(cb => cb.value);
+            const payload = {
+                name: document.getElementById('new-kost-name').value.trim(),
+                area: document.getElementById('new-kost-area').value.trim(),
+                distance: Number(document.getElementById('new-kost-distance').value),
+                price: Number(document.getElementById('new-kost-price').value),
+                type: document.getElementById('new-kost-type').value,
+                available_rooms: Number(document.getElementById('new-kost-rooms').value),
+                is_pro: document.getElementById('new-kost-pro').checked,
+                facilities
+            };
+
+            const headers = { 'Content-Type': 'application/json' };
+            if (currentSession) {
+                headers['Authorization'] = `Bearer ${currentSession.access_token}`;
+            }
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/kosts`, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+                if (!json.success) throw new Error(json.error);
+
+                document.getElementById('add-kost-form').reset();
+                closeAddKostModal();
+                showToast(`"${payload.name}" berhasil disimpan ke Supabase!`);
+                fetchKosts();
+                switchRole('pengguna');
+            } catch (err) {
+                showToast(`Gagal menambah kost: ${err.message}`);
+            }
+        }
+
+        // ====================================================================
+        // SUPABASE AUTH MODAL LOGIC
+        // ====================================================================
+        function openLoginModal() {
+            closeRegisterModal();
+            document.getElementById('login-modal').classList.remove('hidden');
+        }
+        function closeLoginModal() {
+            document.getElementById('login-modal').classList.add('hidden');
+        }
+        function openRegisterModal() {
+            closeLoginModal();
+            document.getElementById('register-modal').classList.remove('hidden');
+        }
+        function closeRegisterModal() {
+            document.getElementById('register-modal').classList.add('hidden');
+        }
+
+        async function handleLoginSubmit(e) {
+            e.preventDefault();
+            if (!sbClient) {
+                return showToast('Isi SUPABASE_URL & SUPABASE_ANON_KEY di script HTML untuk mengaktifkan Auth.');
+            }
+            const email = document.getElementById('login-email').value.trim();
+            const password = document.getElementById('login-password').value;
+
+            try {
+                const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
+
+                if (error) throw error;
+                showToast('Berhasil masuk!');
+                closeLoginModal();
+                syncAuthState();
+            } catch (err) {
+                showToast(err.message);
+            }
+        }
+
+        async function handleRegisterSubmit(e) {
+            e.preventDefault();
+            if (!sbClient) {
+                return showToast('Isi SUPABASE_URL & SUPABASE_ANON_KEY di script HTML untuk mengaktifkan Auth.');
+            }
+            const fullName = document.getElementById('register-name').value.trim();
+            const email = document.getElementById('register-email').value.trim();
+            const password = document.getElementById('register-password').value;
+            const role = document.getElementById('register-role').value;
+
+            try {
+                const { data, error } = await sbClient.auth.signUp({
+                    email,
+                    password,
+                    options: { data: { role, full_name: fullName } }
+                });
+
+                if (error) throw error;
+                showToast('Registrasi berhasil! Silakan cek email atau masuk.');
+                closeRegisterModal();
+                openLoginModal();
+            } catch (err) {
+                showToast(err.message);
+            }
+        }
+
+        async function handleLogout() {
+            if (!sbClient) return;
+            await sbClient.auth.signOut();
+            currentSession = null;
+            syncAuthState();
+            closeLoginModal();
+            showToast('Anda telah keluar.');
+        }
+
+        async function syncAuthState() {
+            if (!sbClient) return;
+            const { data: { session } } = await sbClient.auth.getSession();
+            currentSession = session;
+            if (session) {
+                const role = session.user.user_metadata?.role || 'pengguna';
+                const roleLabels = { pengguna: 'Pengguna', pemilik_usaha: 'Pemilik Usaha', admin: 'Admin' };
+                document.getElementById('auth-btn-label').textContent = roleLabels[role] || 'Pengguna';
+                document.getElementById('logged-in-email').textContent = session.user.email;
+                document.getElementById('login-logged-out-view').classList.add('hidden');
+                document.getElementById('login-logged-in-view').classList.remove('hidden');
+                document.getElementById('register-nav-btn').classList.add('hidden');
+            } else {
+                document.getElementById('auth-btn-label').textContent = 'Masuk';
+                document.getElementById('login-logged-out-view').classList.remove('hidden');
+                document.getElementById('login-logged-in-view').classList.add('hidden');
+                document.getElementById('register-nav-btn').classList.remove('hidden');
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            checkApiHealth();
+            fetchKosts();
+            syncAuthState();
+            lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
