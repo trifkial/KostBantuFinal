@@ -6,6 +6,8 @@
 2. Dari folder proyek, jalankan `npm run dev`.
 3. Buka `http://localhost:3000`. Endpoint API tersedia pada origin yang sama, dan katalog kost menggunakan data demo jika Supabase belum dikonfigurasi.
 
+Di VS Code, pilih konfigurasi **KostBantu: Launch Chrome** pada tab Run and Debug lalu tekan F5 untuk menjalankan server dan membuka aplikasi otomatis.
+
 Landing page dan dashboard memiliki route hash terpisah: `#landing`, `#pengguna`, `#pemilik_usaha`, dan `#admin`. Dashboard hanya dapat dibuka setelah masuk; role diverifikasi oleh backend.
 
 ## Mengaktifkan autentikasi dan database
