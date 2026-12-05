@@ -83,7 +83,7 @@
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3.5 sm:h-20 gap-3">
                 <!-- Brand Wordmark & API Status Badge -->
                 <div class="flex items-center justify-between">
-                    <a href="#" onclick="showHomePage(); return false;" class="flex items-center gap-2.5 group">
+                    <a href="#landing" onclick="showLandingPage(); return false;" class="flex items-center gap-2.5 group" aria-label="Kembali ke landing page KostBantu">
                         <span class="font-display font-extrabold text-2xl tracking-tight text-charcoal">
                             KostBantu<span class="text-sage-600">.</span>
                         </span>
@@ -101,7 +101,7 @@
                             <span id="auth-role-label" class="px-3 py-2 rounded-full bg-sage-50 border border-sage-200 text-xs font-medium text-sage-700"></span>
                             <button onclick="showRoleDashboard()" class="px-4 py-2 rounded-full bg-white border border-zinc-200 hover:border-charcoal text-xs font-medium text-charcoal flex items-center gap-1.5 whitespace-nowrap">
                                 <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
-                                Beranda
+                                Dashboard
                             </button>
                         </div>
                         <button id="login-nav-btn" onclick="openLoginModal()" class="px-4 py-2 rounded-full bg-white border border-zinc-200 hover:border-charcoal text-xs font-medium text-charcoal flex items-center gap-1.5 transition-all whitespace-nowrap">
@@ -822,7 +822,7 @@
                     <label for="register-role" class="block font-medium text-zinc-600 mb-1">Daftar sebagai</label>
                     <select id="register-role" class="w-full px-3.5 py-2.5 rounded-xl bg-alabaster border border-zinc-200 focus:outline-none focus:border-sage-600">
                         <option value="pengguna">Pengguna</option>
-                        <option value="pemilik_usaha">Pemilik Usaha</option>
+                        <option value="pemilik_usaha">Pemilik Kost</option>
                     </select>
                 </div>
                 <button type="submit" class="w-full py-2.5 rounded-full bg-sage-600 text-white font-semibold hover:bg-sage-700">Daftar</button>
@@ -842,18 +842,12 @@
     <!-- FRONTEND CLIENT LOGIC (TERHUBUNG KE BACKEND API & SUPABASE AUTH)      -->
     <!-- ===================================================================== -->
     <script>
-        // 1. KONFIGURASI BACKEND API & SUPABASE
-        // Ganti API_BASE_URL dengan URL Vercel Backend Anda setelah deploy (misal: 'https://kostbantu-api.vercel.app/api')
-        const API_BASE_URL = 'http://localhost:3000/api';
-        
-        // Opsional: Masukkan URL & Anon Key Supabase untuk fitur Login/Register & Realtime
-        const SUPABASE_URL = 'https://MASUKKAN_PROJECT_ID_ANDA.supabase.co';
-        const SUPABASE_ANON_KEY = 'MASUKKAN_ANON_PUBLIC_KEY_ANDA';
-        
+        // Konfigurasi API dan Supabase dimuat dari backend.
+        const API_BASE_URL = window.location.protocol === 'file:'
+            ? 'http://localhost:3000/api'
+            : `${window.location.origin}/api`;
+
         let sbClient = null;
-        if (SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.includes('MASUKKAN_')) {
-            sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-        }
 
         let kostListCache = [];
         let activeFacilities = [];
@@ -934,11 +928,6 @@
             updatePageShell('landing');
             document.title = 'KostBantu. — Temukan Kost Dekat Kampus';
             window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-
-        function showHomePage() {
-            if (currentProfile) showRoleDashboard();
-            else showLandingPage();
         }
 
         function showRoleDashboard() {
@@ -1451,7 +1440,7 @@
         async function handleLoginSubmit(e) {
             e.preventDefault();
             if (!sbClient) {
-                return showToast('Isi SUPABASE_URL & SUPABASE_ANON_KEY di script HTML untuk mengaktifkan Auth.');
+                return showToast('Auth belum aktif. Atur SUPABASE_URL dan SUPABASE_ANON_KEY di backend/.env, lalu mulai ulang server.');
             }
             const email = document.getElementById('login-email').value.trim();
             const password = document.getElementById('login-password').value;
@@ -1472,7 +1461,7 @@
         async function handleRegisterSubmit(e) {
             e.preventDefault();
             if (!sbClient) {
-                return showToast('Isi SUPABASE_URL & SUPABASE_ANON_KEY di script HTML untuk mengaktifkan Auth.');
+                return showToast('Auth belum aktif. Atur SUPABASE_URL dan SUPABASE_ANON_KEY di backend/.env, lalu mulai ulang server.');
             }
             const fullName = document.getElementById('register-name').value.trim();
             const email = document.getElementById('register-email').value.trim();
@@ -1524,7 +1513,7 @@
             document.getElementById('register-nav-btn').classList.toggle('hidden', isAuthenticated);
             document.getElementById('logout-nav-btn').classList.toggle('hidden', !isAuthenticated);
             if (isAuthenticated) {
-                const roleLabels = { pengguna: 'Pengguna', pemilik_usaha: 'Pemilik Usaha', admin: 'Admin' };
+                const roleLabels = { pengguna: 'Pengguna', pemilik_usaha: 'Pemilik Kost', admin: 'Admin' };
                 document.getElementById('auth-role-label').textContent = roleLabels[currentProfile.role];
             }
         }
@@ -1587,8 +1576,22 @@
 
         window.addEventListener('DOMContentLoaded', () => {
             checkApiHealth();
-            syncAuthState().catch(err => showToast(`Gagal memuat sesi: ${err.message}`));
             lucide.createIcons();
+            fetch(`${API_BASE_URL}/config`)
+                .then(async response => {
+                    const json = await response.json();
+                    if (!response.ok || !json.success) {
+                        throw new Error(json.error || 'Konfigurasi aplikasi tidak dapat dimuat.');
+                    }
+                    if (json.auth) {
+                        if (!window.supabase) {
+                            throw new Error('Supabase JS tidak tersedia. Periksa koneksi internet.');
+                        }
+                        sbClient = window.supabase.createClient(json.auth.url, json.auth.anonKey);
+                    }
+                })
+                .catch(err => showToast(`Konfigurasi Auth: ${err.message}`))
+                .finally(() => syncAuthState().catch(err => showToast(`Gagal memuat sesi: ${err.message}`)));
         });
     </script>
 </body>

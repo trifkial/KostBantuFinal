@@ -1,11 +1,13 @@
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 const { createClient } = require('@supabase/supabase-js');
 require('dotenv').config();
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use(express.static(path.resolve(__dirname, '../../frontend')));
 
 // Inisialisasi Supabase Admin Client (Menggunakan Service Role Key di Backend)
 const supabaseUrl = process.env.SUPABASE_URL;
@@ -92,6 +94,14 @@ function requireRole(...roles) {
 // ============================================================================
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'KostBantu API v1', timestamp: new Date().toISOString() });
+});
+
+app.get('/api/config', (req, res) => {
+  const anonKey = process.env.SUPABASE_ANON_KEY;
+  res.json({
+    success: true,
+    auth: supabaseUrl && anonKey ? { url: supabaseUrl, anonKey } : null
+  });
 });
 
 app.get('/api/auth/me', requireDatabase, verifyAuth, (req, res) => {
